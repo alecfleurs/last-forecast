@@ -6,7 +6,7 @@ Your colony is running out of everything. The way out is a gate that no human bu
 
 Play: https://alecfleurs.github.io/last-forecast/
 
-An original game: its world, races, ships, story, graphics and sound are made for it. All models, textures and sounds come from code.
+An original game: its world, races, ships, story and graphics are made for it. All models and textures come from code. Space is silent on purpose.
 
 ## Work on it
 - `npm install`, `npm run dev`
@@ -16,6 +16,6 @@ An original game: its world, races, ships, story, graphics and sound are made fo
 
 ## Code
 - `src/sim.js` battle rules, no graphics, fixed 30 Hz, seeded
-- `src/models.js` ships and gate, `src/gfx.js` renderer, `src/game.js` input, HUD, story and sound
+- `src/models.js` ships and gate, `src/gfx.js` renderer, `src/game.js` input, HUD and story
 
 Idea by Aleksandar Cvetković. Built together by him and Claude (Anthropic).

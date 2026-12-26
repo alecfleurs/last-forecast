@@ -22,7 +22,7 @@ const comp = fs(`uniform sampler2D b;uniform float t,fl;void main(){vec3 c=textu
  c=mix(c*12.92,1.055*pow(max(c,1e-5),vec3(1./2.4))-.055,step(.0031308,c));c+=(fract(sin(dot(gl_FragCoord.xy+t,vec2(12.9898,78.233)))*43758.5453)-.5)*.022;gl_FragColor=vec4(c,1.);}`, { ...t2(), b: { value: null }, t: { value: 0 }, fl: { value: 0 } });
 export const fx = comp.u;
 export function resize() {
-  S.W = innerWidth; S.H = innerHeight; S.dpr = Math.min(devicePixelRatio || 1, 3); const p = Math.min(S.dpr, 2.25) * S.ratio; R.setPixelRatio(p); R.setSize(S.W, S.H, false);
+  S.W = innerWidth; S.H = innerHeight; S.dpr = Math.min(devicePixelRatio || 1, 3); const p = Math.min(S.dpr, 2.25, Math.sqrt(2.3e6 / (S.W * S.H))) * S.ratio; R.setPixelRatio(p); R.setSize(S.W, S.H, false);
   hud.width = S.W * S.dpr; hud.height = S.H * S.dpr; ctx.setTransform(S.dpr, 0, 0, S.dpr, 0, 0); cam.aspect = S.W / S.H; cam.fov = S.W < S.H ? 60 : 44; cam.updateProjectionMatrix();
   const w = Math.floor(S.W * p), h = Math.floor(S.H * p); main.setSize(w, h); dn.forEach((t, i) => t.setSize(Math.max(2, w >> i + 1), Math.max(2, h >> i + 1))); up.forEach((t, i) => t.setSize(Math.max(2, w >> i + 1), Math.max(2, h >> i + 1)));
 }
@@ -84,7 +84,22 @@ export function puff(x, y, z, vx, vy, vz, size, life, r, g, b) { const i = pi = 
 const fl = pool(260); let fn = 0; export function flare(p, size, c) { if (fn >= 260) return; const j = fn * 3; fl.p[j] = p.x; fl.p[j + 1] = p.y; fl.p[j + 2] = p.z; fl.c.set(c, j); fl.s[fn++] = size; }
 { const n = 160, d = pool(n); for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, r = Math.sqrt(Math.random()); d.p.set([STORM.x + Math.cos(a) * r * STORM.a, STORM.y + rn(STORM.b * .5), STORM.z + Math.sin(a) * r * STORM.a], i * 3); d.c.set([.020, .016, .012], i * 3); d.s[i] = 170; } d.haze = 1; pool.haze = d; }
 const DN = 220, du = pool(DN), dr = new Float32Array(DN * 3).map(() => Math.random() * 700); for (let i = 0; i < DN; i++) { du.s[i] = 1.5; du.c.set([.5, .55, .6], i * 3); }
-export function boom(s) { const z = s.T.size, big = z > 25, n = Math.min(170, 18 + z * 2.2); puff(s.x, s.y, s.z, 0, 0, 0, z * 11, .32, 3, 2.6, 2.2); if (big) for (let i = 0; i < 26; i++) puff(s.x + rn(z), s.y + rn(z * .5), s.z + rn(z), rn(9), rn(9), rn(9), z * 2.4, 1.6 + Math.random() * 1.8, .22, .1, .05); for (let i = 0; i < n; i++) { const k = z * 2.1, a = Math.random(); puff(s.x + rn(z * .5), s.y + rn(z * .4), s.z + rn(z * .5), s.vx * .7 + rn(k), s.vy * .7 + rn(k), s.vz * .7 + rn(k), a < .7 ? 1.2 + z * .07 : z * .8, .5 + Math.random() * (1 + z * .035), 2.4, 1.1, .4); } }
+const CN = 260, cg = new T.BoxGeometry(1, 1, 1), chunkM = new T.InstancedMesh(cg, new T.MeshStandardMaterial({ map: tc, normalMap: tn, roughness: .7, metalness: .4 }), CN), chunks = Array.from({ length: CN }, () => ({ l: 0 })); let ci = 0; chunkM.frustumCulled = false; chunkM.castShadow = chunkM.receiveShadow = true; for (let i = 0; i < CN; i++) { chunkM.setMatrixAt(i, new T.Matrix4().makeScale(0, 0, 0)); chunkM.setColorAt(i, new T.Color(1, 1, 1)); } scene.add(chunkM);
+const shells = Array.from({ length: 8 }, () => { const m = new T.Mesh(new T.SphereGeometry(1, 32, 20), new T.ShaderMaterial({ ...add, uniforms: { c: { value: new T.Vector3() } }, vertexShader: 'varying vec3 n,v;void main(){vec4 p=modelViewMatrix*vec4(position,1.);n=normalize(normalMatrix*normal);v=normalize(-p.xyz);gl_Position=projectionMatrix*p;}', fragmentShader: 'varying vec3 n,v;uniform vec3 c;void main(){float f=1.-abs(dot(normalize(n),normalize(v)));gl_FragColor=vec4(c*f*f*f*f,1.);}' })); m.visible = false; m.l = 0; scene.add(m); return m; }); let si = 0;
+export function boom(s) {
+  const z = s.T.size, big = z > 25, foe = s.side; puff(s.x, s.y, s.z, s.vx, s.vy, s.vz, z * 13, big ? .5 : .28, 4, 3.7, 3.3); if (big) puff(s.x, s.y, s.z, s.vx, s.vy, s.vz, z * 26, .22, 1.6, 1.6, 1.7);
+  if (z > 10) { const m = shells[si = (si + 1) % 8]; m.position.set(s.x, s.y, s.z); m.l = m.L = big ? 2.4 : 1.1; m.v = big ? 150 : 90; m.r = z * .5; m.vel = V(s.vx, s.vy, s.vz); }
+  const n = Math.min(240, 24 + z * 3); for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, b = Math.acos(rn(1)), k = (12 + Math.random() * 70) * (big ? 1.25 : 1), d = [Math.sin(b) * Math.cos(a) * k, Math.cos(b) * k, Math.sin(b) * Math.sin(a) * k]; puff(s.x + rn(z * .4), s.y + rn(z * .3), s.z + rn(z * .4), s.vx + d[0], s.vy + d[1], s.vz + d[2], 1.3 + z * .035, 1 + Math.random() * (big ? 4 : 1.6), 2.6, 1.7, .9); }
+  for (let i = 0, c = Math.min(70, 4 + z * .9 | 0); i < c; i++) { const w = chunks[ci = (ci + 1) % CN], k = big ? 24 : 34; Object.assign(w, { x: s.x + rn(z * .6), y: s.y + rn(z * .35), z: s.z + rn(z * .6), vx: s.vx + rn(k), vy: s.vy + rn(k), vz: s.vz + rn(k), ax: V(rn(1), rn(1), rn(1)).normalize(), a: rn(3), w: rn(3.4), s: [z * (.03 + Math.random() * .2), z * (.02 + Math.random() * .07), z * (.04 + Math.random() * .3)], l: 16 + Math.random() * 14, heat: 1, foe }); }
+}
+export const smoke = s => { const a = s.id * 2.4, z = s.T.size, d = V(Math.cos(a), Math.sin(a), 0).applyAxisAngle(UP2, Math.atan2(s.fx, s.fz)); for (let i = 0; i < 2; i++) puff(s.rx + d.x * z * .2, s.ry + d.y * z * .2, s.rz + d.z * z * .2, s.vx + d.x * 46 + rn(5), s.vy + d.y * 46 + rn(5), s.vz + d.z * 46 + rn(5), z * .16 + 1.5, .9, .16, .18, .2); if (Math.random() < .12) puff(s.rx + d.x * z * .2, s.ry + d.y * z * .2, s.rz + d.z * z * .2, s.vx + rn(40), s.vy + rn(40), s.vz + rn(40), 1.6, .7, 2.4, 1.5, .7); };
+const UP2 = V(0, 1, 0);
+function wreckage(dt) {
+  for (let i = 0; i < CN; i++) { const c = chunks[i]; if (c.l <= 0) continue; c.l -= dt; c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt; c.a += c.w * dt; c.heat = Math.max(0, c.heat - dt * .35); const k = Math.min(1, Math.max(0, c.l) / 2); chunkM.setMatrixAt(i, wm.compose(wp.set(c.x, c.y, c.z), wq.setFromAxisAngle(c.ax, c.a), ws.set(c.s[0] * k, c.s[1] * k, c.s[2] * k))); const b = c.foe ? .3 : .62, h = c.heat * c.heat; chunkM.setColorAt(i, wc.setRGB(b + h * 5, b + h * 1.8, b + h * .5)); }
+  chunkM.instanceMatrix.needsUpdate = chunkM.instanceColor.needsUpdate = true;
+  for (const m of shells) { if (m.l <= 0) { m.visible = false; continue; } m.l -= dt; m.r += m.v * dt; m.position.addScaledVector(m.vel, dt); m.scale.setScalar(m.r); m.visible = true; const f = Math.max(0, m.l / m.L); m.material.uniforms.c.value.set(.9, .95, 1.1).multiplyScalar(f * f * .8); }
+}
+const wm = new T.Matrix4(), wp = V(), wq = new T.Quaternion(), ws = V(), wc = new T.Color();
 const LN = 2600, lg = new T.InstancedBufferGeometry(), la = {}; lg.setAttribute('position', new T.Float32BufferAttribute([0, -1, 0, 1, -1, 0, 1, 1, 0, 0, -1, 0, 1, 1, 0, 0, 1, 0], 3)); for (const [k, s] of [['A', 3], ['B', 3], ['C', 3], ['D', 3], ['w', 1]]) { la[k] = new T.InstancedBufferAttribute(new Float32Array(LN * s), s); lg.setAttribute(k, la[k]); }
 const lm = new T.Mesh(lg, new T.ShaderMaterial({ ...add, uniforms: { px: { value: new T.Vector2() } }, vertexShader: 'attribute vec3 A,B,C,D;attribute float w;varying vec3 c;varying float e;uniform vec2 px;void main(){vec4 a=viewMatrix*vec4(A,1.),b=viewMatrix*vec4(B,1.);float n=-5.;if(a.z>n&&b.z>n){gl_Position=vec4(2.,2.,2.,1.);return;}if(a.z>n)a=mix(a,b,(a.z-n)/(a.z-b.z));if(b.z>n)b=mix(b,a,(b.z-n)/(b.z-a.z));vec4 p=projectionMatrix*a,q=projectionMatrix*b;vec2 d=(q.xy/q.w-p.xy/p.w)*px;d=length(d)>1e-4?normalize(d):vec2(1.,0.);vec4 r=mix(p,q,position.x);r.xy+=vec2(-d.y,d.x)/px*position.y*w*r.w;gl_Position=r;c=mix(C,D,position.x);e=position.y;}', fragmentShader: 'varying vec3 c;varying float e;void main(){float k=1.-abs(e);gl_FragColor=vec4(c*k*(.6+k),1.);}' })); lm.frustumCulled = false; scene.add(lm); let ln = 0;
 export function seg(a, b, c0, c1, w = 1.4) { if (ln >= LN) return; const j = ln * 3; la.A.array[j] = a.x; la.A.array[j + 1] = a.y; la.A.array[j + 2] = a.z; la.B.array[j] = b.x; la.B.array[j + 1] = b.y; la.B.array[j + 2] = b.z; la.C.array.set(c0, j); la.D.array.set(c1, j); la.w.array[ln++] = w; }
@@ -92,7 +107,7 @@ export function ring(c, r, col, n = 24, w = 1.4) { let a = { x: c.x + r, y: c.y,
 
 // ---------- per frame ----------
 const mx = new T.Matrix4(), X = V(), Y = V(), Z = V(), UP = V(0, 1, 0), x1 = V(), cl = new T.Color(), trails = new Map(), sc = V(), dm = new T.Matrix4(), rz = new T.Matrix4();
-export const drop = id => id === undefined ? trails.clear() : trails.delete(id);
+export const drop = id => { if (id !== undefined) return trails.delete(id); trails.clear(); for (const c of chunks) if (c.l > 0) c.l = .01; };
 export function ships(B, a, dt, now) {
   const n = {}; for (const k in views) n[k] = 0; ln = 0; fn = 0; const pxu = S.H / (2 * Math.tan(cam.fov * Math.PI / 360));
   for (const s of B.ships) {
@@ -119,7 +134,8 @@ export function lamp(l, lit, now, fire) {
   slit.material.uniforms.o.value = fire; slit.material.uniforms.t.value = now; slit.visible = fire > .01; slit.rotation.y = Math.atan2(cam.position.x - BEACON.x, cam.position.z - BEACON.z);
 }
 export function effects(dt, focus) {
-  for (let i = 0; i < PN; i++) { if (pl[i] <= 0) { pt.s[i] = 0; continue; } pl[i] -= dt; const j = i * 3, f = Math.max(0, pl[i] / pL[i]), d = 1 - dt * .5; for (let k = 0; k < 3; k++) { pt.p[j + k] += pv[j + k] * dt; pv[j + k] *= d; pt.c[j + k] = pc[j + k] * f * f; } pt.s[i] = p0[i] * (1.4 - f * .4); }
+  wreckage(dt);
+  for (let i = 0; i < PN; i++) { if (pl[i] <= 0) { pt.s[i] = 0; continue; } pl[i] -= dt; const j = i * 3, f = Math.max(0, pl[i] / pL[i]), d = 1; for (let k = 0; k < 3; k++) { pt.p[j + k] += pv[j + k] * dt; pv[j + k] *= d; pt.c[j + k] = pc[j + k] * f * f; } pt.s[i] = p0[i] * (1.4 - f * .4); }
   for (let i = 0; i < DN * 3; i++) { const o = focus.getComponent(i % 3) - 350; du.p[i] = ((dr[i] - o) % 700 + 700) % 700 + o; }
   fl.g.setDrawRange(0, fn); lg.instanceCount = ln; for (const k in la) la[k].needsUpdate = true; lm.material.uniforms.px.value.set(S.W / 2, S.H / 2);
   for (const p of [pt, fl, du]) for (const k of ['position', 'k3', 'size']) p.g.attributes[k].needsUpdate = true; const k = S.H * R.getPixelRatio() / (2 * Math.tan(cam.fov * Math.PI / 360)); for (const p of [pt, fl, du, pool.haze]) p.m.material.uniforms.k.value = k;

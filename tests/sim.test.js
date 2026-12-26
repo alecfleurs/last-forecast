@@ -29,3 +29,14 @@ describe('forecast', () => {
   it('breaks when two squads wait at the predicted point', () => { const [b, q] = third(true); expect(b.wrong).toBe(true); expect(q.ships[0].y).toBeLessThan(0); });
 });
 it('every ship class has complete numbers', () => { for (const k in TYPES) for (const f of ['hp', 'speed', 'turn', 'range', 'dmg', 'gap', 'size', 'r']) expect(Number.isFinite(TYPES[k][f]), `${k}.${f}`).toBe(true); });
+
+describe('target orders', () => {
+  // one enemy squad far out, heading for Evermore, nothing else alive
+  const set = (type = 'needle', n = 3, at = { x: 900, y: 0, z: 0 }) => { const b = new Battle({ seed: 9, level: 'calm' }); for (const q of b.squads) if (q.side) q.ships = []; b.ships = b.ships.filter(s => !s.side); b.wave = 3; const e = b.add(1, type, n, at, 'X'); e.think = 0; return [b, e]; };
+  it('a contact counts as detected only inside sensor range', () => { const [b, e] = set('needle', 3, { x: 1500, y: 0, z: 0 }); b.step(); expect(e.seen).toBeFalsy(); run(b, 12); expect(e.seen).toBe(true); expect(b.events.filter(v => v.type === 'contact').length).toBe(1); });
+  it('intercept meets the enemy between it and its prey', () => { const [b, e] = set('cutter', 2); b.step(); b.step(); const w = b.prey(e).c, m = b.meet(b.squads[0], e); expect(dist(m, w)).toBeLessThan(dist(e.c, w)); expect(dist(m, e.c) + dist(m, w)).toBeCloseTo(dist(e.c, w), 0); });
+  it('intercept stops raiders farther from Evermore than guarding does', () => { const near = f => { const [b, e] = set('cutter', 2, { x: 1000, y: 60, z: 0 }); f(b, e.id); let m = 1e9; for (let i = 0; i < 1500 && e.ships.length; i++) { b.step(); if (e.ships.length) m = Math.min(m, dist(e.c, b.flag)); } return m; }; expect(near((b, id) => [0, 1, 2, 3].forEach(i => b.intercept(i, id)))).toBeGreaterThan(near((b, id) => [0, 1, 2, 3].forEach(i => b.guard(i, 4, id)))); });
+  it('defend holds its place while attack leaves it', () => { const go = f => { const [b, e] = set('cutter', 2, { x: 800, y: 0, z: 0 }); e.sentry = true; e.think = 1e9; const c = { ...b.squads[3].c }; f(b, e.id); run(b, 8); return dist(b.squads[3].c, c); }; expect(go((b, id) => b.defend(3, id))).toBeLessThan(30); expect(go((b, id) => b.attack(3, id))).toBeGreaterThan(120); });
+  it('guard can protect a squad other than Evermore', () => { const [b] = set('needle', 1, { x: 9000, y: 0, z: 0 }); b.move(1, { x: -700, y: 100, z: 300 }); b.guard(2, 1); run(b, 25); expect(dist(b.squads[2].c, b.squads[1].c)).toBeLessThan(260); });
+  it('orders end when the target is gone', () => { const [b, e] = set('needle', 1, { x: 500, y: 0, z: 0 }); b.intercept(0, e.id); b.defend(3, e.id); for (const s of e.ships) s.hp = 0; run(b, .2); expect(b.squads[0].order.type).toBe('hold'); expect(b.squads[3].order.first).toBe(null); });
+});

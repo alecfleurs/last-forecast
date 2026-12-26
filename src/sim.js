@@ -27,11 +27,12 @@ export const WAVES = [
   { at: { x: 1080, y: -140, z: -180 }, light: .12, force: [['lurch', 4], ['cutter', 2]] },
   { at: { x: 640, y: 1000, z: -880 }, light: .5, force: [['sable', 1], ['lurch', 3], ['needle', 6]], alt: { x: 1500, y: -420, z: -1050 } },
 ];
-export const LEVELS = { calm: .7, normal: 1.05, hard: 1.6 };
+export const LEVELS = { calm: .55, normal: .9, hard: 1.6 };
 export const BEACON = { x: 760, y: 330, z: -520, r: 95, zone: 270 };
 export const STORM = { x: 370, y: 165, z: -255, a: 235, b: 95 };   // flat cloud right on the straight line to the beacon
 const RELIGHT = 110;                                                 // seconds beside the beacon
 
+export const SENSOR = 560, SENSOR_FLAG = 760;   // detection range of a ship, and of Evermore
 export const len = (x, y, z) => Math.sqrt(x * x + y * y + z * z);
 export const dist = (a, b) => len(a.x - b.x, a.y - b.y, a.z - b.z);
 const P = (x, y, z) => ({ x, y, z });
@@ -86,8 +87,20 @@ export class Battle {
     if (queue && q.order.type === 'move') q.queue.push({ ...p });
     else { q.order = { type: 'move', p: { ...p } }; q.queue = []; }
   }
+  // what each order means: attack = chase and destroy; intercept = fly to where it is going and block it;
+  // guard = stay with a friendly squad, take the named contact first; defend = hold this place, never chase
+  intercept(id, tid) { const q = this.squads[id]; if (q && q.type !== 'haul' && q.ships.length) { q.order = { type: 'intercept', id: tid }; q.queue = []; } }
+  defend(id, tid = null) { const q = this.squads[id]; if (q && q.type !== 'haul' && q.ships.length) { q.order = { type: 'defend', p: { ...q.c }, first: tid }; q.queue = []; } }
+  // the friendly squad an enemy squad is after
+  prey(e) { const o = e.order; return o.type === 'attack' && this.squads[o.id].ships.length ? this.squads[o.id] : this.flag.q; }
+  // where an interceptor should meet squad e: ahead on its course, never past the squad it is after
+  meet(q, e) {
+    const w = this.prey(e).c, d = dist(e.c, w) || 1, sp = TYPES[e.type].speed, me = TYPES[q.type].speed; let t = 0;
+    for (let i = 0; i < 4; i++) { const k = Math.min(.8, sp * t / d); t = dist(q.c, P(e.c.x + (w.x - e.c.x) * k, e.c.y + (w.y - e.c.y) * k, e.c.z + (w.z - e.c.z) * k)) / me; }
+    const k = Math.min(.8, sp * t / d); return P(e.c.x + (w.x - e.c.x) * k, e.c.y + (w.y - e.c.y) * k, e.c.z + (w.z - e.c.z) * k);
+  }
   attack(id, tid) { const q = this.squads[id]; if (q && q.type !== 'haul' && q.ships.length) { q.order = { type: 'attack', id: tid }; q.queue = []; } }
-  guard(id) { const q = this.squads[id]; if (q && q.ships.length && q !== this.flag.q) { q.order = { type: 'guard' }; q.queue = []; } }
+  guard(id, ward = 4, first = null) { const q = this.squads[id]; if (q && q.ships.length && ward !== id && (q !== this.flag.q || ward !== 4)) { q.order = { type: 'guard', ward, first }; q.queue = []; } }
   stop(id) { const q = this.squads[id]; if (q && q.ships.length) { q.order = { type: 'hold', p: { ...q.c } }; q.queue = []; } }
 
   mine(id) { const q = this.squads[id]; if (q && q.type === 'haul' && q.ships.length) { q.order = { type: 'mine' }; q.queue = []; } }
@@ -114,7 +127,10 @@ export class Battle {
       if (o.type === 'move' && dist(q.c, o.p) < 26 + TYPES[q.type].r * .4) {
         if (q.queue.length) o.p = q.queue.shift(); else q.order = { type: 'hold', p: o.p };
       }
-      if (o.type === 'attack' && !this.squads[o.id].ships.length) q.order = { type: 'hold', p: { ...q.c } };
+      if ((o.type === 'attack' || o.type === 'intercept') && !this.squads[o.id].ships.length) q.order = { type: 'hold', p: { ...q.c } };
+      if (o.first != null && !this.squads[o.first].ships.length) o.first = null;
+      if (o.type === 'guard' && o.ward != null && !this.squads[o.ward].ships.length) q.order = { type: 'hold', p: { ...q.c } };
+      if (q.side && !q.seen && this.ships.some(s => !s.side && dist(s, q.c) < (s === this.flag ? SENSOR_FLAG : SENSOR))) { q.seen = true; this.emit('contact', { q }); }
       if (q.side && (q.think -= dt) < 0) { q.think = 1.2; this.think(q); }
     }
     for (const s of this.ships) this.ship(s, dt);
@@ -144,7 +160,7 @@ export class Battle {
 
   nearest(s, squad, max = 1e9) {
     let b = null, bd = max;
-    for (const e of squad ? squad.ships : this.ships) { if (e.side === s.side) continue; const d = dist(s, e) - e.T.r * .6; if (d < bd) { bd = d; b = e; } }
+    for (const e of squad ? squad.ships : this.ships) { if (e.side === (s.side ?? 0)) continue; const d = dist(s, e) - e.T.r * .6; if (d < bd) { bd = d; b = e; } }
     return b;
   }
 
@@ -160,10 +176,19 @@ export class Battle {
         if (goal !== s.rock) s.digging = false;
       } else { goal = P(o.p.x + slot.x, o.p.y + slot.y, o.p.z + slot.z); s.digging = false; }
     } else if (o.type === 'attack') { foe = this.nearest(s, this.squads[o.id]); chase = true; }
-    else if (o.type === 'guard') {
-      const f = this.flag, e = this.nearest(f, null, 430);
+    else if (o.type === 'intercept') {
+      const e = this.squads[o.id], n = this.nearest(s, e);
+      if (n && dist(s, n) < T.range * 1.25 + n.T.r) { foe = n; chase = true; } else { const m = o.meet = this.meet(q, e); goal = P(m.x + slot.x, m.y + slot.y, m.z + slot.z); }
+    } else if (o.type === 'defend') {
+      const reach = T.range * 1.25, f = o.first != null ? this.nearest(o.p, this.squads[o.first]) : null; let e = f && dist(f, o.p) < reach + f.T.r ? f : null;
+      if (!e) { const n = this.nearest(s, null, reach); if (n && dist(n, o.p) < reach + n.T.r) e = n; }
+      if (e) { foe = e; chase = T.cls === 'fighter' || T.cls === 'corvette'; }
+      goal = P(o.p.x + slot.x, o.p.y + slot.y, o.p.z + slot.z);
+    } else if (o.type === 'guard') {
+      const wq = this.squads[o.ward ?? 4], f = wq.ships.length === 1 ? wq.ships[0] : { side: 0, ...wq.c, T: TYPES[wq.type] }, first = o.first != null ? this.nearest(f, this.squads[o.first]) : null;
+      const e = first && dist(first, f) < 620 ? first : this.nearest(f, null, 430), R = 85 + f.T.r * .95;
       if (e) { foe = this.nearest(s, e.q); chase = true; }
-      else { const a = q.id * 1.7 + .6; goal = P(f.x + Math.cos(a) * 165 + slot.x, f.y + 30 + (q.id % 2) * 45 - 40 + slot.y, f.z + Math.sin(a) * 165 + slot.z); }
+      else { const a = q.id * 1.7 + .6; goal = P(f.x + Math.cos(a) * R + slot.x, f.y + 30 + (q.id % 2) * 45 - 40 + slot.y, f.z + Math.sin(a) * R + slot.z); }
     } else if (o.type === 'hold') {
       const e = T.aggro ? this.nearest(s, null, T.aggro) : null;
       if (e && dist(e, o.p) < T.aggro + 90) { foe = e; chase = true; }
