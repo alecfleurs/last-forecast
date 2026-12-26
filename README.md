@@ -19,3 +19,6 @@ An original game: its world, races, ships, story and graphics are made for it. A
 - `src/models.js` ships and gate, `src/gfx.js` renderer, `src/game.js` input, HUD and story
 
 Idea by Aleksandar Cvetković. Built together by him and Claude (Anthropic).
+
+## Sound
+Space is silent: no weapons, engines or explosions. The music is composed for this game by `tools/music.py`. Crew voices are synthetic, made with the open Kokoro model (Apache 2.0) by `tools/voices.py` from the lines in `src/story.js`. After changing a line, record it again; a test checks that every line has a recording.

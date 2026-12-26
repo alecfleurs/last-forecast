@@ -1,6 +1,6 @@
 // Renderer: hard sunlight, one shadow map, instanced ships, soft lines, bloom and grade.
 import * as T from 'three';
-import { TYPES, BEACON, STORM } from './sim.js';
+import { TYPES, BEACON, STORM, EXIT, SITES } from './sim.js';
 import { build, plating } from './models.js';
 export const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const FRIEND = [.35, .75, 1.25], ENEMY = [1.35, .34, .1];
@@ -39,24 +39,43 @@ const NOISE = `float h(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.
 float n(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x),mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),f.x),f.y),f.z);}
 float f(vec3 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*n(p);p=p*2.03+7.1;a*=.5;}return s;}`;
 export const sky = new T.Group(); scene.add(sky);
-{ const m = new T.ShaderMaterial({ side: T.BackSide, uniforms: { sun: { value: SUN } }, vertexShader: 'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader: `varying vec3 d;uniform vec3 sun;${NOISE}void main(){vec3 p=normalize(d);float b=dot(p,normalize(vec3(.42,.78,.46)))+(f(p*2.)-.5)*.35;float k=exp(-b*b*16.),q=f(p*4.+3.),l=smoothstep(.42,.72,f(p*6.+11.));vec3 c=vec3(.0016,.0022,.0034)+mix(vec3(.010,.013,.02),vec3(.03,.024,.019),q)*k*(1.-l*.85);float g=max(dot(p,sun),0.);c+=vec3(1.,.86,.7)*(pow(g,60.)*.05+pow(g,8.)*.012);gl_FragColor=vec4(c,1.);}` });
-  const s = new T.Scene(), b = new T.Mesh(new T.SphereGeometry(10, 32, 20), m); s.add(b); const c = new T.WebGLCubeRenderTarget(512, { type: T.HalfFloatType }); new T.CubeCamera(.1, 50, c).update(R, s); scene.background = c.texture;
+// every place has its own sun, dust and world. kind 0 = gas giant, 1 = living world, 2 = cracked ice
+const SKY = {
+  halden: { sun: [-.74, .5, -.2], sc: 0xffead0, si: 5.2, bounce: 0x7fa2c0, dustA: [.010, .013, .02], dustB: [.03, .024, .019], axis: [.42, .78, .46], kind: 0, dir: [.7, -.4, -.6], r: 1, ring: 1, atm: [.35, .5, .68], rot: [.32, 0, -.36] },
+  calder: { sun: [-.62, .42, .5], sc: 0xfff1dc, si: 5.0, bounce: 0x8a9cb0, dustA: [.006, .009, .014], dustB: [.014, .013, .016], axis: [.1, .9, -.4], kind: 1, dir: [.55, -.52, -.66], r: .92, ring: 0, atm: [.32, .55, .9], rot: [.2, .6, .3] },
+  harbour: { sun: [-.5, .3, -.62], sc: 0xffd2b4, si: 4.6, bounce: 0x5fa79a, dustA: [.004, .022, .024], dustB: [.030, .012, .034], axis: [-.5, .6, .62], kind: 2, dir: [.52, -.62, -.5], r: 1.1, ring: 0, atm: [.3, .55, .6], rot: [.5, .2, .1] },
+};
+const skyM = new T.ShaderMaterial({ side: T.BackSide, uniforms: { sun: { value: SUN }, dA: { value: V() }, dB: { value: V() }, ax: { value: V() }, sc: { value: new T.Color() } }, vertexShader: 'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader: `varying vec3 d;uniform vec3 sun,dA,dB,ax,sc;${NOISE}void main(){vec3 p=normalize(d);float b=dot(p,normalize(ax))+(f(p*2.)-.5)*.35;float k=exp(-b*b*16.),q=f(p*4.+3.),l=smoothstep(.42,.72,f(p*6.+11.));vec3 c=vec3(.0016,.0022,.0034)+mix(dA,dB,q)*k*(1.-l*.85);float g=max(dot(p,sun),0.);c+=sc*(pow(g,60.)*.05+pow(g,8.)*.012);gl_FragColor=vec4(c,1.);}` });
+const skyS = new T.Scene(), skyC = new T.WebGLCubeRenderTarget(512, { type: T.HalfFloatType }); skyS.add(new T.Mesh(new T.SphereGeometry(10, 32, 20), skyM)); scene.background = skyC.texture;
+let planet, belt, envT = null; const pg0 = new T.PMREMGenerator(R);
+{
   // stars as points stay crisp at any resolution
   const n = 2600, p = [], k = [], z = []; for (let i = 0; i < n; i++) { const v = V(rn(1), rn(1), rn(1)); if (v.length() > 1 || v.length() < .1) { i--; continue; } v.normalize(); if (Math.abs(v.dot(V(.42, .78, .46).normalize())) > .3 && Math.random() < .45) { i--; continue; } v.multiplyScalar(26000); p.push(v.x, v.y, v.z); const m2 = Math.pow(Math.random(), 7), q = .16 + m2 * 2.6, w = Math.random(); k.push(q * (w < .5 ? 1 : .75), q * .88, q * (w < .5 ? .74 : 1.05)); z.push(1.1 + m2 * 1.7); }
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setAttribute('k', new T.Float32BufferAttribute(k, 3)); g.setAttribute('z', new T.Float32BufferAttribute(z, 1));
   const st = new T.Points(g, new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, uniforms: { r: { value: R.getPixelRatio() } }, vertexShader: 'attribute vec3 k;attribute float z;varying vec3 c;uniform float r;void main(){c=k;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_PointSize=z*r;}', fragmentShader: 'varying vec3 c;void main(){float d=length(gl_PointCoord-.5);gl_FragColor=vec4(c*smoothstep(.5,.15,d),1.);}' })); st.frustumCulled = false; st.onBeforeRender = () => st.material.uniforms.r.value = Math.max(1, R.getPixelRatio()); sky.add(st);
-  // gas giant, half lit, low behind the Lantern
-  const P = V(.7, -.4, -.6).normalize().multiplyScalar(15000), Rr = 5600, pm = new T.ShaderMaterial({ uniforms: { sun: { value: SUN } }, vertexShader: 'varying vec3 nn,v,o;void main(){o=normalize(position);nn=normalize(mat3(modelMatrix)*normal);vec4 w=modelMatrix*vec4(position,1.);v=normalize(cameraPosition-w.xyz);gl_Position=projectionMatrix*viewMatrix*w;}',
-    fragmentShader: `varying vec3 nn,v,o;uniform vec3 sun;${NOISE}void main(){float w=f(vec3(o.x*2.,o.y*7.,o.z*2.)),y=o.y*9.+(w-.5)*1.5+(f(o*9.)-.5)*.35;float b=f(vec3(y*1.6,1.,2.)),b2=n(vec3(y*5.,o.x*.6,o.z*.6));vec3 c=mix(vec3(.10,.125,.15),vec3(.37,.36,.33),b);c=mix(c,vec3(.24,.20,.17),b2*.55);float s=f(vec3(o.x*7.,o.y*18.,o.z*7.)+w*3.);c*=.72+s*.55;float l=dot(nn,sun),d=smoothstep(-.06,.5,l);vec3 k=c*d*.27;float r=pow(1.-max(dot(nn,v),0.),3.);k+=vec3(.35,.5,.68)*r*smoothstep(-.2,.5,l)*.34;gl_FragColor=vec4(k+vec3(.0012,.0017,.0025),1.);}` });
-  const pl = new T.Mesh(new T.SphereGeometry(Rr, 72, 48), pm); pl.position.copy(P); pl.rotation.set(.32, 0, -.36); sky.add(pl);
+  // the world of this place, half lit
+  const P = V(.7, -.4, -.6).normalize().multiplyScalar(15000), Rr = 5600, pm = new T.ShaderMaterial({ uniforms: { sun: { value: SUN }, kind: { value: 0 }, atm: { value: V(.35, .5, .68) } }, vertexShader: 'varying vec3 nn,v,o;void main(){o=normalize(position);nn=normalize(mat3(modelMatrix)*normal);vec4 w=modelMatrix*vec4(position,1.);v=normalize(cameraPosition-w.xyz);gl_Position=projectionMatrix*viewMatrix*w;}',
+    fragmentShader: `varying vec3 nn,v,o;uniform vec3 sun,atm;uniform float kind;${NOISE}
+    vec3 land(vec3 o,out float sea,out float cl){float h0=f(o*2.3+4.),h1=f(o*6.+h0*2.);float e=h0*.72+h1*.28;sea=1.-smoothstep(.485,.505,e);vec3 c=mix(vec3(.30,.21,.13),vec3(.34,.31,.26),smoothstep(.5,.66,e));c=mix(c,vec3(.17,.17,.11),smoothstep(.55,.4,h1)*.6);c=mix(c,vec3(.035,.075,.10),sea);c=mix(c,vec3(.6,.64,.66),smoothstep(.74,.86,abs(o.y)+h1*.16));cl=smoothstep(.5,.74,f(vec3(o.x*3.,o.y*5.,o.z*3.)+f(o*4.)*1.4));return c;}
+    vec3 ice(vec3 o){float a=f(o*3.),w=abs(f(o*4.5+a*1.6)-.5),w2=abs(f(o*12.+7.)-.5);vec3 c=mix(vec3(.38,.46,.50),vec3(.62,.68,.70),a);c=mix(vec3(.12,.27,.31),c,smoothstep(.0,.028,w));c=mix(vec3(.30,.36,.38),c,smoothstep(0.,.035,w2)*.6+.4);return c*(.8+.4*f(o*30.));}
+    void main(){float w=f(vec3(o.x*2.,o.y*7.,o.z*2.)),y=o.y*9.+(w-.5)*1.5+(f(o*9.)-.5)*.35;float b=f(vec3(y*1.6,1.,2.)),b2=n(vec3(y*5.,o.x*.6,o.z*.6));vec3 c=mix(vec3(.10,.125,.15),vec3(.37,.36,.33),b);c=mix(c,vec3(.24,.20,.17),b2*.55);float s=f(vec3(o.x*7.,o.y*18.,o.z*7.)+w*3.);c*=.72+s*.55;float l=dot(nn,sun),d=smoothstep(-.06,.5,l);float sea=0.,cl=0.;if(kind>1.5)c=ice(o);else if(kind>.5)c=land(o,sea,cl);vec3 k=c*d*(kind>1.5?.21:.27);if(kind>.5&&kind<1.5){k=mix(k,vec3(.62,.65,.68)*d*.30,cl*.85);vec3 hv=normalize(sun+v);k+=vec3(1.,.85,.65)*pow(max(dot(nn,hv),0.),60.)*sea*(1.-cl)*.5;float ct=smoothstep(.60,.72,f(o*9.+2.))*step(.55,h(floor(o*170.)))*(1.-sea)*(1.-cl*.8);k+=vec3(1.,.62,.28)*ct*smoothstep(.02,-.14,l)*.55;}float r=pow(1.-max(dot(nn,v),0.),3.);k+=atm*r*smoothstep(-.2,.5,l)*.34;gl_FragColor=vec4(k+vec3(.0012,.0017,.0025),1.);}` });
+  const pl = new T.Mesh(new T.SphereGeometry(Rr, 72, 48), pm); pl.position.copy(P); pl.rotation.set(.32, 0, -.36); sky.add(pl); planet = pl;
   const rg = new T.RingGeometry(Rr * 1.28, Rr * 2.15, 128, 1); rg.rotateX(-Math.PI / 2); const rmat = new T.ShaderMaterial({ transparent: true, side: T.DoubleSide, depthWrite: false, uniforms: { sun: { value: SUN }, c0: { value: P }, r0: { value: Rr } }, vertexShader: 'varying vec3 w,o;void main(){o=position;w=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}',
     fragmentShader: `varying vec3 w,o;uniform vec3 sun,c0;uniform float r0;${NOISE}void main(){float r=length(o)/r0,a=f(vec3(r*26.,0.,0.))*.75+n(vec3(r*120.,3.,0.))*.35;a*=smoothstep(1.28,1.36,r)*smoothstep(2.15,2.,r);a*=1.-.9*smoothstep(.018,.008,abs(r-1.72));vec3 q=w-c0;float t=dot(q,sun);float sh=t<0.?smoothstep(r0*.96,r0*1.05,length(q-sun*t)):1.;gl_FragColor=vec4(vec3(.40,.37,.33)*(.02+.27*sh),a*.72);}` });
-  const ring = new T.Mesh(rg, rmat); ring.position.copy(P); ring.rotation.copy(pl.rotation); sky.add(ring);
-  const es = new T.Scene(); es.background = new T.Color(.012, .016, .022); const l = new T.Mesh(new T.SphereGeometry(5, 16, 12), new T.MeshBasicMaterial({ color: new T.Color(9, 7.6, 6) })); l.position.copy(SUN).multiplyScalar(18); const l2 = new T.Mesh(new T.SphereGeometry(8, 16, 12), new T.MeshBasicMaterial({ color: new T.Color(.13, .17, .22) })); l2.position.set(12, -9, -10); es.add(l, l2); scene.environment = new T.PMREMGenerator(R).fromScene(es, .03).texture;
+  const ring = new T.Mesh(rg, rmat); ring.position.copy(P); ring.rotation.copy(pl.rotation); sky.add(ring); belt = ring;
 }
 const sun = new T.DirectionalLight(0xffead0, 5.2); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0006; sun.shadow.normalBias = .7; Object.assign(sun.shadow.camera, { left: -330, right: 330, top: 330, bottom: -330, near: 50, far: 2400 }); scene.add(sun, sun.target);
 const bounce = new T.DirectionalLight(0x7fa2c0, .85); bounce.position.set(.7, -.5, .5); scene.add(bounce, new T.HemisphereLight(0x8fa3b8, 0x2a2623, .5));
+let near = 1;
+export function setPlace(id) {
+  const p = SKY[id]; SUN.set(...p.sun).normalize(); const u = skyM.uniforms; u.dA.value.set(...p.dustA); u.dB.value.set(...p.dustB); u.ax.value.set(...p.axis); u.sc.value.set(p.sc);
+  const t = R.getRenderTarget(); new T.CubeCamera(.1, 50, skyC).update(R, skyS);
+  const es = new T.Scene(), l = new T.Mesh(new T.SphereGeometry(5, 16, 12), new T.MeshBasicMaterial({ color: new T.Color(p.sc).multiplyScalar(8.5) })), l2 = new T.Mesh(new T.SphereGeometry(8, 16, 12), new T.MeshBasicMaterial({ color: new T.Color(p.bounce).multiplyScalar(.35) })); es.background = new T.Color(.012, .016, .022); l.position.copy(SUN).multiplyScalar(18); l2.position.set(12, -9, -10); es.add(l, l2); envT?.dispose(); envT = pg0.fromScene(es, .03); scene.environment = envT.texture; R.setRenderTarget(t);
+  sun.color.set(p.sc); sun.intensity = p.si; bounce.color.set(p.bounce); bounce.position.set(...p.dir); const m = planet.material.uniforms; m.kind.value = p.kind; m.atm.value.set(...p.atm); planet.position.set(...p.dir).normalize().multiplyScalar(15000); planet.rotation.set(...p.rot); belt.position.copy(planet.position); belt.rotation.copy(planet.rotation); belt.visible = !!p.ring; planet.userData.r = p.r; planet.userData.ring = p.ring; approach(1);
+}
+// 1 = arrived, towards 0 = the world is only a point ahead of us
+export function approach(k) { near = k; const s = Math.max(.004, k) * planet.userData.r; planet.scale.setScalar(s); belt.scale.setScalar(s); belt.material.uniforms.r0.value = 5600 * s; }
 export function light(p, d) { sun.target.position.copy(p); sun.position.copy(p).addScaledVector(SUN, 1200); const s = clamp(d * .9, 170, 620), c = sun.shadow.camera; if (Math.abs(c.right - s) > s * .12) { c.left = c.bottom = -s; c.right = c.top = s; c.updateProjectionMatrix(); } sky.position.copy(cam.position); sky.children[1].material.uniforms.sun.value = SUN; sky.children[2].material.uniforms.c0.value = sky.children[2].getWorldPosition(new T.Vector3()); }
 
 // ---------- ships ----------
@@ -72,8 +91,17 @@ for (let i = 0; i < 9; i++) { const later = i % 9 === 1 || i % 9 === 3 || i % 9 
 core.castShadow = true; door.add(core); door.position.copy(BEACON); scene.add(door);
 const slit = new T.Mesh(new T.PlaneGeometry(150, 330), new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, toneMapped: false, uniforms: { o: { value: 0 }, t: { value: 0 } }, vertexShader: 'varying vec2 p;varying vec3 d;void main(){p=uv*2.-1.;vec4 w=modelMatrix*vec4(position,1.);d=w.xyz-cameraPosition;gl_Position=projectionMatrix*viewMatrix*w;}',
   fragmentShader: `varying vec2 p;varying vec3 d;uniform float o,t;${NOISE}void main(){float yy=max(0.,1.-p.y*p.y);if(yy<.012)discard;float w=(pow(yy,.7)*(.62+.34*n(vec3(p.y*2.6,step(0.,p.x)*7.,t*.12)))+(n(vec3(p.y*13.,step(0.,p.x)*5.,t*.5))-.5)*.12*yy)*o,e=w-abs(p.x);if(o<.01||e<0.)discard;vec3 q=normalize(d);float c=f(q*5.+vec3(0.,t*.01,3.)),k=f(q*11.+c*2.);vec3 s=mix(mix(vec3(.008,.02,.03),vec3(.06,.42,.34),smoothstep(.34,.66,c)),vec3(.42,.36,.62),smoothstep(.6,.86,c+k*.2))*(.35+k);vec3 g=floor(q*150.);float h1=h(g);if(h1>.988)s+=vec3(1.2,1.5,1.5)*smoothstep(.45,0.,length(fract(q*150.)-.5));float r=exp(-e*22.);gl_FragColor=vec4(s+vec3(2.6,2.2,1.6)*r,min(1.,e*30.));}` })); slit.position.copy(BEACON); slit.renderOrder = 2; scene.add(slit);
-// the shear: a lens of ring debris
-{ const n = 420, m = new T.InstancedMesh(geo.rock[0], hR, n), x = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(); for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, r = Math.pow(Math.random(), .55), y = rn(1) * Math.sqrt(Math.max(0, 1 - r * r)); const s = 2 + Math.pow(Math.random(), 5) * 24; x.compose(V(STORM.x + Math.cos(a) * r * STORM.a, STORM.y + y * STORM.b * .85, STORM.z + Math.sin(a) * r * STORM.a), q.setFromEuler(e.set(rn(3), rn(3), rn(3))), V(s, s * .8, s)); m.setMatrixAt(i, x); m.setColorAt(i, new T.Color().setScalar(.6 + Math.random() * .6)); } m.castShadow = m.receiveShadow = true; m.frustumCulled = false; scene.add(m); }
+let rocks; // a flat cloud of ring debris or ice
+{ const n = 420, m = new T.InstancedMesh(geo.rock[0], hR, n), x = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(); for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, r = Math.pow(Math.random(), .55), y = rn(1) * Math.sqrt(Math.max(0, 1 - r * r)); const s = 2 + Math.pow(Math.random(), 5) * 24; x.compose(V(Math.cos(a) * r * 235, y * 95 * .85, Math.sin(a) * r * 235), q.setFromEuler(e.set(rn(3), rn(3), rn(3))), V(s, s * .8, s)); m.setMatrixAt(i, x); m.setColorAt(i, new T.Color().setScalar(.6 + Math.random() * .6)); } m.castShadow = m.receiveShadow = true; m.frustumCulled = false; scene.add(m); rocks = m; }
+// the wreck at Cold Harbour: a third builder's ship, a broken spiral of plates
+export const wreck = new T.Group(), wreckGlow = new T.MeshBasicMaterial({ vertexColors: true, toneMapped: false }); { const a = new T.Mesh(geo.wreck[0], hN), b = new T.Mesh(geo.wreck[1], wreckGlow); a.castShadow = a.receiveShadow = true; wreck.add(a, b); scene.add(wreck); }
+export const buoys = [0, 1, 2].map(() => { const m = new T.Mesh(geo.buoy[0], hN); m.castShadow = m.receiveShadow = true; scene.add(m); return m; });
+// put the scenery of the current mission in place, or hide it all for journeys and the ship guide
+let doorAt = BEACON;
+export function scenery(id) {
+  const h = id === 'halden', c = id === 'harbour'; door.visible = h || c; slit.visible = false; rocks.visible = pool.haze.m.visible = h || c; wreck.visible = c; buoys.forEach((b, i) => { b.visible = c; if (c) b.position.copy(SITES[i]); });
+  if (!h && !c) return; doorAt = c ? EXIT : BEACON; door.position.copy(doorAt); slit.position.copy(doorAt); if (c) wreck.position.copy(BEACON); for (const m of [rocks, pool.haze.m]) { m.position.copy(STORM); m.scale.set(STORM.a / 235, STORM.b / 95, STORM.a / 235); } hR.color.set(c ? 0xbfe6f2 : 0xffffff); hR.roughness = c ? .35 : .95;
+}
 
 // ---------- particles, flares, soft lines ----------
 const add = { transparent: true, depthWrite: false, blending: T.AdditiveBlending, toneMapped: false };
@@ -82,7 +110,7 @@ const pool = n => { const g = new T.BufferGeometry(), p = new Float32Array(n * 3
 const PN = 2200, pt = pool(PN), pv = new Float32Array(PN * 3), pc = new Float32Array(PN * 3), p0 = new Float32Array(PN), pl = new Float32Array(PN), pL = new Float32Array(PN); let pi = 0;
 export function puff(x, y, z, vx, vy, vz, size, life, r, g, b) { const i = pi = (pi + 1) % PN, j = i * 3; pt.p[j] = x; pt.p[j + 1] = y; pt.p[j + 2] = z; pv[j] = vx; pv[j + 1] = vy; pv[j + 2] = vz; p0[i] = size; pl[i] = pL[i] = life; pc[j] = r; pc[j + 1] = g; pc[j + 2] = b; }
 const fl = pool(260); let fn = 0; export function flare(p, size, c) { if (fn >= 260) return; const j = fn * 3; fl.p[j] = p.x; fl.p[j + 1] = p.y; fl.p[j + 2] = p.z; fl.c.set(c, j); fl.s[fn++] = size; }
-{ const n = 160, d = pool(n); for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, r = Math.sqrt(Math.random()); d.p.set([STORM.x + Math.cos(a) * r * STORM.a, STORM.y + rn(STORM.b * .5), STORM.z + Math.sin(a) * r * STORM.a], i * 3); d.c.set([.020, .016, .012], i * 3); d.s[i] = 170; } d.haze = 1; pool.haze = d; }
+{ const n = 160, d = pool(n); for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, r = Math.sqrt(Math.random()); d.p.set([Math.cos(a) * r * 235, rn(47), Math.sin(a) * r * 235], i * 3); d.c.set([.020, .016, .012], i * 3); d.s[i] = 170; } d.haze = 1; pool.haze = d; }
 const DN = 220, du = pool(DN), dr = new Float32Array(DN * 3).map(() => Math.random() * 700); for (let i = 0; i < DN; i++) { du.s[i] = 1.5; du.c.set([.5, .55, .6], i * 3); }
 const CN = 260, cg = new T.BoxGeometry(1, 1, 1), chunkM = new T.InstancedMesh(cg, new T.MeshStandardMaterial({ map: tc, normalMap: tn, roughness: .7, metalness: .4 }), CN), chunks = Array.from({ length: CN }, () => ({ l: 0 })); let ci = 0; chunkM.frustumCulled = false; chunkM.castShadow = chunkM.receiveShadow = true; for (let i = 0; i < CN; i++) { chunkM.setMatrixAt(i, new T.Matrix4().makeScale(0, 0, 0)); chunkM.setColorAt(i, new T.Color(1, 1, 1)); } scene.add(chunkM);
 const shells = Array.from({ length: 8 }, () => { const m = new T.Mesh(new T.SphereGeometry(1, 32, 20), new T.ShaderMaterial({ ...add, uniforms: { c: { value: new T.Vector3() } }, vertexShader: 'varying vec3 n,v;void main(){vec4 p=modelViewMatrix*vec4(position,1.);n=normalize(normalMatrix*normal);v=normalize(-p.xyz);gl_Position=projectionMatrix*p;}', fragmentShader: 'varying vec3 n,v;uniform vec3 c;void main(){float f=1.-abs(dot(normalize(n),normalize(v)));gl_FragColor=vec4(c*f*f*f*f,1.);}' })); m.visible = false; m.l = 0; scene.add(m); return m; }); let si = 0;
@@ -127,17 +155,22 @@ export function ships(B, a, dt, now) {
 }
 const ra = V(), rb = V();
 export function lamp(l, lit, now, fire) {
+  if (!door.visible) { slit.visible = false; return; }
   const o = clamp(l * 1.2, 0, 1), e = o * o * (3 - 2 * o), f = lit && l < 1 ? .85 + .15 * Math.sin(now * 5) * Math.sin(now * 1.7) : 1; door.rotation.y = now * .02 + e * now * .05;
   ribs.forEach((r, i) => { const a = i * .6981 + (1 - e) * (i % 2 ? .22 : -.16); r.h.rotation.y = a; r.v.position.set(0, r.y * (1 - e * .7) + Math.sin(now * .35 + i * 2.1) * 2.5, -26 + e * 44 + fire * 26); r.v.rotation.x = (1 - e) * (r.later ? -.1 : .07); r.v.rotation.y = (1 - e) * (i % 3 - 1) * .5; });
   core.rotation.y = -now * .4; core.position.y = Math.sin(now * .5) * 3; core.scale.setScalar(1 - fire * .98); lampGlow.color.setScalar((.18 + l * 2.6 + fire * 3) * f); door.updateMatrixWorld();
-  if (l > .02) { const k = l * .55 * f + fire * .8; ribs.forEach((r, i) => { r.v.localToWorld(ra.set(0, -10 + Math.sin(now * .6 + i) * 60, 46)); seg(ra, BEACON, [k * 1.1, k, k * .8], [k * .1, k * .1, k * .08], 1.6); const n = ribs[(i + 4) % 9]; n.v.localToWorld(rb.set(0, Math.cos(now * .5 + i) * 90, 46)); seg(ra, rb, [k * .5, k * .45, k * .36], [k * .5, k * .45, k * .36], 1.2); }); flare({ x: BEACON.x, y: BEACON.y, z: BEACON.z }, 70 + l * 240, [k * .3, k * .26, k * .2]); }
-  slit.material.uniforms.o.value = fire; slit.material.uniforms.t.value = now; slit.visible = fire > .01; slit.rotation.y = Math.atan2(cam.position.x - BEACON.x, cam.position.z - BEACON.z);
+  if (l > .02) { const k = l * .55 * f + fire * .8; ribs.forEach((r, i) => { r.v.localToWorld(ra.set(0, -10 + Math.sin(now * .6 + i) * 60, 46)); seg(ra, doorAt, [k * 1.1, k, k * .8], [k * .1, k * .1, k * .08], 1.6); const n = ribs[(i + 4) % 9]; n.v.localToWorld(rb.set(0, Math.cos(now * .5 + i) * 90, 46)); seg(ra, rb, [k * .5, k * .45, k * .36], [k * .5, k * .45, k * .36], 1.2); }); flare(doorAt, 70 + l * 240, [k * .3, k * .26, k * .2]); }
+  slit.material.uniforms.o.value = fire; slit.material.uniforms.t.value = now; slit.visible = fire > .01; slit.rotation.y = Math.atan2(cam.position.x - doorAt.x, cam.position.z - doorAt.z);
 }
+export function dead(l, scan, now) { if (!wreck.visible) return; wreck.rotation.set(.18, now * .008, .3); wreckGlow.color.setScalar(.12 + l * 2.6); buoys.forEach((b, i) => { b.rotation.set(now * .1 + i, now * .16, 0); if (scan[i] < 1) { const k = Math.max(0, Math.sin(now * 2 + i * 2.1)) ** 8; flare(b.position, 46 * k + 6, [.35 * k + .1, 1.1 * k + .3, .85 * k + .24]); } }); if (l > 0 && l < 1) flare(BEACON, 60 + l * 160, [.10, .3, .24]); }
+let flow = 0; export const setFlow = v => { flow = v; };
 export function effects(dt, focus) {
   wreckage(dt);
   for (let i = 0; i < PN; i++) { if (pl[i] <= 0) { pt.s[i] = 0; continue; } pl[i] -= dt; const j = i * 3, f = Math.max(0, pl[i] / pL[i]), d = 1; for (let k = 0; k < 3; k++) { pt.p[j + k] += pv[j + k] * dt; pv[j + k] *= d; pt.c[j + k] = pc[j + k] * f * f; } pt.s[i] = p0[i] * (1.4 - f * .4); }
+  if (flow) for (let i = 2; i < DN * 3; i += 3) dr[i] -= flow * dt;
   for (let i = 0; i < DN * 3; i++) { const o = focus.getComponent(i % 3) - 350; du.p[i] = ((dr[i] - o) % 700 + 700) % 700 + o; }
   fl.g.setDrawRange(0, fn); lg.instanceCount = ln; for (const k in la) la[k].needsUpdate = true; lm.material.uniforms.px.value.set(S.W / 2, S.H / 2);
   for (const p of [pt, fl, du]) for (const k of ['position', 'k3', 'size']) p.g.attributes[k].needsUpdate = true; const k = S.H * R.getPixelRatio() / (2 * Math.tan(cam.fov * Math.PI / 360)); for (const p of [pt, fl, du, pool.haze]) p.m.material.uniforms.k.value = k;
 }
+setPlace('halden'); scenery('halden');
 resize(); addEventListener('resize', resize);

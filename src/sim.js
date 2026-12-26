@@ -3,15 +3,15 @@ export const DT = 1 / 30;
 
 // nose: must point at the target to fire. aggro: how far an idle squad looks for a fight.
 export const TYPES = {
-  dart:    { name: 'Interceptors',    cls: 'fighter',  hp: 70,   speed: 92, turn: 2.6, range: 150, dmg: 5,  gap: .28, size: 5,  r: 7,  aggro: 330, nose: 1, hit: .72 },
-  ward:    { name: 'Wardens',    cls: 'corvette', hp: 260,  speed: 60, turn: 1.5, range: 190, dmg: 9,  gap: .42, size: 9,  r: 14, aggro: 320, hit: .8 },
-  lance:    { name: 'Lances',    cls: 'frigate',  hp: 1050, speed: 36, turn: .6,  range: 330, dmg: 85, gap: 3.2, size: 32, r: 38, aggro: 380, nose: 1, beam: 1, hit: 1 },
-  ever:  { name: 'Evermore', cls: 'capital',  hp: 4200, speed: 28, turn: .3,  range: 270, dmg: 11, gap: .34, size: 80, r: 86, aggro: 0, hit: .75 },
-  haul:    { name: 'Haulers',  cls: 'hauler',   hp: 340,  speed: 58, turn: 1.2, range: 0,   dmg: 0,  gap: 9,   size: 15, r: 20, aggro: 0, hit: 0 },
-  needle:   { name: 'Motes',   cls: 'fighter',  hp: 60,   speed: 88, turn: 2.4, range: 145, dmg: 5,  gap: .32, size: 5,  r: 7,  aggro: 900, nose: 1, hit: .68 },
-  lurch:    { name: 'Shears',   cls: 'corvette', hp: 230,  speed: 56, turn: 1.4, range: 185, dmg: 9,  gap: .5,  size: 9,  r: 14, aggro: 900, hit: .75 },
-  cutter:    { name: 'Cleavers',    cls: 'frigate',  hp: 950,  speed: 34, turn: .6,  range: 320, dmg: 80, gap: 3.6, size: 32, r: 38, aggro: 900, nose: 1, beam: 1, hit: 1 },
-  sable: { name: 'Unmaker',  cls: 'capital',  hp: 2900, speed: 26, turn: .35, range: 340, dmg: 150, gap: 4.4, size: 66, r: 70, aggro: 2000, nose: 1, beam: 1, hit: 1 },
+  dart:    { name: 'Interceptors',    cls: 'fighter',  hp: 70, sh: 0,   speed: 92, turn: 2.6, range: 150, dmg: 5,  gap: .28, size: 5,  r: 7,  aggro: 330, nose: 1, hit: .72 },
+  ward:    { name: 'Wardens',    cls: 'corvette', hp: 260, sh: 70,  speed: 60, turn: 1.5, range: 190, dmg: 9,  gap: .42, size: 9,  r: 14, aggro: 320, hit: .8 },
+  lance:    { name: 'Lances',    cls: 'frigate',  hp: 1050, sh: 280, speed: 36, turn: .6,  range: 330, dmg: 85, gap: 3.2, size: 32, r: 38, aggro: 380, nose: 1, beam: 1, hit: 1 },
+  ever:  { name: 'Evermore', cls: 'capital',  hp: 4200, sh: 1400, speed: 28, turn: .3,  range: 270, dmg: 11, gap: .34, size: 80, r: 86, aggro: 0, hit: .75 },
+  haul:    { name: 'Haulers',  cls: 'hauler',   hp: 340, sh: 60,  speed: 58, turn: 1.2, range: 0,   dmg: 0,  gap: 9,   size: 15, r: 20, aggro: 0, hit: 0 },
+  needle:   { name: 'Motes',   cls: 'fighter',  hp: 60, sh: 0,   speed: 88, turn: 2.4, range: 145, dmg: 5,  gap: .32, size: 5,  r: 7,  aggro: 900, nose: 1, hit: .68 },
+  lurch:    { name: 'Shears',   cls: 'corvette', hp: 230, sh: 0,  speed: 56, turn: 1.4, range: 185, dmg: 9,  gap: .5,  size: 9,  r: 14, aggro: 900, hit: .75 },
+  cutter:    { name: 'Cleavers',    cls: 'frigate',  hp: 950, sh: 0,  speed: 34, turn: .6,  range: 320, dmg: 80, gap: 3.6, size: 32, r: 38, aggro: 900, nose: 1, beam: 1, hit: 1 },
+  sable: { name: 'Unmaker',  cls: 'capital',  hp: 2900, sh: 0, speed: 26, turn: .35, range: 340, dmg: 150, gap: 4.4, size: 66, r: 70, aggro: 2000, nose: 1, beam: 1, hit: 1 },
 };
 // Damage multiplier, attacker class -> target class.
 const VS = {
@@ -21,16 +21,20 @@ const VS = {
   capital:  { fighter: 1,   corvette: 1,   frigate: 1,    capital: 1, hauler: 1 },
 };
 export const BUILD = { dart: { cost: 45, time: 7, cap: 8 }, ward: { cost: 110, time: 12, cap: 8 }, lance: { cost: 240, time: 22, cap: 4 } };
-// what the Forecaster shows before each arrival
-export const WAVES = [
-  { at: { x: -240, y: -330, z: -360 }, t: 42, force: [['needle', 6]] },
-  { at: { x: 1080, y: -140, z: -180 }, light: .12, force: [['lurch', 4], ['cutter', 2]] },
-  { at: { x: 640, y: 1000, z: -880 }, light: .5, force: [['sable', 1], ['lurch', 3], ['needle', 6]], alt: { x: 1500, y: -420, z: -1050 } },
-];
-export const LEVELS = { calm: .55, normal: .9, hard: 1.6 };
-export const BEACON = { x: 760, y: 330, z: -520, r: 95, zone: 270 };
-export const STORM = { x: 370, y: 165, z: -255, a: 235, b: 95 };   // flat cloud right on the straight line to the beacon
-const RELIGHT = 110;                                                 // seconds beside the beacon
+// each mission: where things are, who waits, who arrives and when. light = share of the work beside the main site done, scan = signals visited
+export const MISSIONS = {
+  halden: { beacon: { x: 760, y: 330, z: -520, r: 95, zone: 270 }, storm: { x: 370, y: 165, z: -255, a: 235, b: 95 }, work: 110, sites: [], need: 0,
+    sentries: [['needle', 5, -70, 40, 60], ['lurch', 3, 30, -60, 90]],
+    waves: [{ at: { x: -240, y: -330, z: -360 }, t: 42, force: [['needle', 6]] }, { at: { x: 1080, y: -140, z: -180 }, light: .12, force: [['lurch', 4], ['cutter', 2]] }, { at: { x: 640, y: 1000, z: -880 }, light: .5, force: [['sable', 1], ['lurch', 3], ['needle', 6]], alt: { x: 1500, y: -420, z: -1050 } }] },
+  harbour: { beacon: { x: 820, y: -240, z: -640, r: 110, zone: 290 }, storm: { x: 330, y: -60, z: 170, a: 270, b: 80 }, work: 75, need: 200, exit: { x: -330, y: 60, z: 230 },
+    sites: [{ x: 420, y: 330, z: -120 }, { x: 60, y: -350, z: -520 }, { x: 760, y: 190, z: 330 }], sentries: [['lurch', 3, -60, 70, 110], ['cutter', 1, 90, -30, 120]],
+    waves: [{ at: { x: 980, y: -130, z: 420 }, scan: 1, force: [['needle', 7]] }, { at: { x: 560, y: -60, z: -900 }, scan: 3, force: [['lurch', 3], ['cutter', 2]] }, { at: { x: 1050, y: -950, z: -500 }, light: .4, force: [['sable', 1], ['needle', 6], ['lurch', 2]] }] },
+};
+export const LEVELS = { calm: .55, normal: .9, hard: 1.75 };
+// filled from the current mission
+export const BEACON = {}, STORM = {}, WAVES = [], SITES = [], EXIT = {}; let WORK = 110, HERE = MISSIONS.halden;
+export function setMission(id) { HERE = MISSIONS[id]; Object.assign(BEACON, HERE.beacon); Object.assign(STORM, HERE.storm); WAVES.splice(0, 9, ...HERE.waves); SITES.splice(0, 9, ...HERE.sites); Object.assign(EXIT, HERE.exit || { x: 0, y: 0, z: 0 }); WORK = HERE.work; }
+setMission('halden');
 
 export const SENSOR = 560, SENSOR_FLAG = 760;   // detection range of a ship, and of Evermore
 export const len = (x, y, z) => Math.sqrt(x * x + y * y + z * z);
@@ -43,30 +47,30 @@ export function crossesStorm(a, b) {
 }
 
 export class Battle {
-  constructor({ seed = 7, level = 'normal', prep = '' } = {}) {
-    this.ore = prep === 'ore' ? 150 : 40; this.mined = 0; this.queue = []; this.built = 0; this.spent = 0;
+  constructor({ seed = 7, level = 'normal', prep = '', mission = 'halden', fleet = null, ore = 40 } = {}) {
+    setMission(mission); this.mission = mission; this.scan = SITES.map(() => 0); this.scanned = 0; const F = { flint: 6, tinder: 6, ward: 4, lance: 2, haul: 2, ...fleet };
+    this.ore = ore + (prep === 'ore' ? 110 : 0); this.mined = 0; this.queue = []; this.built = 0; this.spent = 0;
     this.s = seed * 7919 + 1; this.level = level; this.k = LEVELS[level];
     this.t = 0; this.squads = []; this.ships = []; this.events = []; this.shots = [];
     this.light = 0; this.wave = 0; this.over = null; this.nid = 1; this.lost = 0; this.kills = 0;
-    this.add(0, 'dart', 6, P(-90, 50, 95), 'Flint');
-    this.add(0, 'dart', 6, P(-110, 50, -95), 'Tinder');
-    this.add(0, 'ward', prep === 'ward' ? 6 : 4, P(60, 0, 135), 'Wardens');
-    this.add(0, 'lance', prep === 'lance' ? 3 : 2, P(120, -25, -120), 'Lances');
+    this.add(0, 'dart', F.flint, P(-90, 50, 95), 'Flint');
+    this.add(0, 'dart', F.tinder, P(-110, 50, -95), 'Tinder');
+    this.add(0, 'ward', Math.min(8, F.ward + (prep === 'ward' ? 2 : 0)), P(60, 0, 135), 'Wardens');
+    this.add(0, 'lance', Math.min(4, F.lance + (prep === 'lance' ? 1 : 0)), P(120, -25, -120), 'Lances');
     this.flag = this.add(0, 'ever', 1, P(0, 0, 0), 'Evermore').ships[0];
-    this.add(0, 'haul', 2, P(-30, -60, -40), 'Haulers').order = { type: 'mine' };
+    this.add(0, 'haul', F.haul, P(-30, -60, -40), 'Haulers').order = { type: 'mine' };
     this.fleet0 = this.ships.length;
-    this.add(1, 'needle', 5, P(BEACON.x - 70, BEACON.y + 40, BEACON.z + 60), 'Motes', true);
-    this.add(1, 'lurch', 3, P(BEACON.x + 30, BEACON.y - 60, BEACON.z + 90), 'Shears', true);
+    for (const [k, c, x, y, z] of HERE.sentries) this.add(1, k, c, P(BEACON.x + x, BEACON.y + y, BEACON.z + z), TYPES[k].name, true);
   }
   rnd() { this.s = (this.s * 48271) % 2147483647; return this.s / 2147483647; }
   emit(type, d = {}) { this.events.push({ type, ...d }); }
 
   add(side, type, n, at, name, sentry = false) {
     const T = TYPES[type], id = this.squads.length;
-    const q = { id, side, type, name, sentry, ships: [], c: { ...at }, order: { type: 'hold', p: { ...at } }, queue: [], size0: n, think: this.rnd() };
+    const q = { id, side, type, name, sentry, ships: [], c: { ...at }, order: { type: 'hold', p: { ...at } }, queue: [], size0: Math.max(1, n), think: this.rnd() };
     for (let i = 0; i < n; i++) {
       const o = this.slot(T, i, n), d = side ? -1 : 1;
-      const s = { id: this.nid++, i, side, type, T, q, hp: T.hp, max: T.hp, x: at.x + o.x, y: at.y + o.y, z: at.z + o.z,
+      const s = { id: this.nid++, i, side, type, T, q, hp: T.hp, max: T.hp, sh: T.sh, quiet: 9, x: at.x + o.x, y: at.y + o.y, z: at.z + o.z,
         vx: 0, vy: 0, vz: 0, fx: d * .82, fy: 0, fz: -d * .57, cd: this.rnd() * T.gap, away: 0, wx: 0, wy: 0, wz: 0, bank: 0, hot: 0, tgt: null };
       s.px = s.x; s.py = s.y; s.pz = s.z; s.pfx = s.fx; s.pfy = s.fy; s.pfz = s.fz;
       q.ships.push(s); this.ships.push(s);
@@ -109,11 +113,19 @@ export class Battle {
   yard(dt) {
     const j = this.queue[0], f = this.flag; if (!j || f.hp <= 0 || (j.t -= dt) > 0) return; this.queue.shift();
     const q = this.squads.filter(q => !q.side && q.type === j.type).sort((a, b) => a.ships.length - b.ships.length)[0], T = TYPES[j.type], fresh = !q.ships.length;
-    const s = { id: this.nid++, i: q.ships.length, side: 0, type: j.type, T, q, hp: T.hp, max: T.hp, x: f.x, y: f.y - 70, z: f.z, vx: f.vx, vy: -20, vz: f.vz, fx: f.fx, fy: 0, fz: f.fz, cd: 1, away: 0, wx: 0, wy: 0, wz: 0, bank: 0, hot: 0, tgt: null };
+    const s = { id: this.nid++, i: q.ships.length, side: 0, type: j.type, T, q, hp: T.hp, max: T.hp, sh: T.sh, quiet: 9, x: f.x, y: f.y - 70, z: f.z, vx: f.vx, vy: -20, vz: f.vz, fx: f.fx, fy: 0, fz: f.fz, cd: 1, away: 0, wx: 0, wy: 0, wz: 0, bank: 0, hot: 0, tgt: null };
     s.px = s.x; s.py = s.y; s.pz = s.z; s.pfx = s.fx; s.pfy = s.fy; s.pfz = s.fz; q.ships.push(s); this.ships.push(s); q.size0 = Math.max(q.size0, q.ships.length); this.built++; if (fresh) { q.c = P(s.x, s.y, s.z); q.order = { type: 'guard' }; } this.emit('built', { q });
   }
+  // what is left to do, in order; k = progress 0..1, at = where to go
+  goals() {
+    const f = this.flag, near = dist(f, BEACON) < BEACON.zone;
+    if (this.mission === 'halden') return [{ id: 'reach', k: near || this.light > 0 ? 1 : 0, at: BEACON }, { id: 'hold', k: this.light, at: near ? null : BEACON }, { id: 'ore', k: Math.min(1, this.mined / 250), side: 1 }];
+    return [{ id: 'scan', k: this.scanned / SITES.length, n: `${this.scanned} of ${SITES.length}` }, { id: 'core', k: this.light, at: near ? null : BEACON }, { id: 'fuel', k: Math.min(1, this.mined / HERE.need), side: 1 }, { id: 'exit', k: this.ready ? 1 : 0, at: EXIT }];
+  }
+  goal() { return this.goals().find(g => g.k < 1 && !(g.side && g.id !== 'fuel')) || null; }
+
   // next arrival as the Forecaster shows it; eta is null until the clock that drives it is running
-  forecast() { const n = this.wave, w = WAVES[n]; if (!w || this.over) return null; return { n, at: w.at, force: w.force, eta: w.t ? Math.max(0, w.t - this.t) : this.lit ? Math.max(0, (w.light - this.light) * RELIGHT) : null }; }
+  forecast() { const n = this.wave, w = WAVES[n]; if (!w || this.over) return null; return { n, at: w.at, force: w.force, eta: w.t ? Math.max(0, w.t - this.t) : this.lit && w.light ? Math.max(0, (w.light - this.light) * WORK) : null }; }
 
   // --- step ---------------------------------------------------------------
   step() {
@@ -125,7 +137,7 @@ export class Battle {
       q.c = P(x / n, y / n, z / n);
       const o = q.order;
       if (o.type === 'move' && dist(q.c, o.p) < 26 + TYPES[q.type].r * .4) {
-        if (q.queue.length) o.p = q.queue.shift(); else q.order = { type: 'hold', p: o.p };
+        if (q.queue.length) { if (!SITES.some((p, i) => this.scan[i] < 1 && dist(q.c, p) < 120)) o.p = q.queue.shift(); } else q.order = { type: 'hold', p: o.p };
       }
       if ((o.type === 'attack' || o.type === 'intercept') && !this.squads[o.id].ships.length) q.order = { type: 'hold', p: { ...q.c } };
       if (o.first != null && !this.squads[o.first].ships.length) o.first = null;
@@ -261,7 +273,9 @@ export class Battle {
       this.emit('shot', { s });
     }
   }
-  hurt(e, dmg, by) { e.hp -= dmg; e.hot = 1; if (e.side && e.q.sentry) e.q.think = 0; if (e === this.flag) this.flagHit = this.t; }
+  hurt(e, dmg, by) {
+    e.quiet = 0; if (e.sh > 0) { const a = Math.min(e.sh, dmg * (by?.T.beam ? .5 : 1)); e.sh -= a; dmg -= a; this.emit('shield', { s: e, down: e.sh <= 0 }); }
+    e.hp -= dmg; if (dmg > .01) e.hot = 1; if (e.side && e.q.sentry) e.q.think = 0; if (e === this.flag) this.flagHit = this.t; }
   flyShots(dt) {
     let n = 0;
     for (const b of this.shots) {
@@ -290,6 +304,7 @@ export class Battle {
     this.burning = false;
     const f = this.flag;
     for (const s of this.ships) {
+      if (s.T.sh && (s.quiet += dt) > 5) s.sh = Math.min(s.T.sh, s.sh + s.T.sh * .12 * dt);
       if (s.side) continue;
       if (inStorm(s) && s.T.cls !== 'hauler') { s.hp -= s.max * .025 * dt; s.hot = .6; this.burning = true; }
       else if (f.hp > 0 && s !== f && s.hp < s.max && dist(s, f) < 230) s.hp = Math.min(s.max, s.hp + s.max * .008 * dt);
@@ -306,18 +321,19 @@ export class Battle {
   script(dt) {
     if (this.over) return;
     const f = this.flag, near = f.hp > 0 && dist(f, BEACON) < BEACON.zone;
-    this.lit = near;
-    if (near) {
-      if (!this.light) this.emit('relight');
-      this.light = Math.min(1, this.light + dt / RELIGHT);
-    }
+    SITES.forEach((p, i) => {
+      if (this.scan[i] >= 1 || !this.ships.some(s => !s.side && s.T.cls !== 'hauler' && dist(s, p) < 130)) return;
+      this.scan[i] = Math.min(1, this.scan[i] + dt / 6); if (this.scan[i] >= 1) { this.scanned++; this.emit('scan', { i, n: this.scanned }); }
+    });
+    this.found = this.scanned >= SITES.length; this.lit = near && this.found && this.light < 1;
+    if (this.lit) { if (!this.light) this.emit('relight'); this.light = Math.min(1, this.light + dt / WORK); if (this.light >= 1) this.emit('worked'); }
     const w = WAVES[this.wave];
-    if (w && (w.t ? this.t >= w.t : this.light >= w.light)) {
+    if (w && (w.t ? this.t >= w.t : w.scan ? this.scanned >= w.scan : this.light >= w.light)) {
       const n = ++this.wave; let at = w.at;
       if (w.alt && this.squads.filter(q => !q.side && q.ships.length && TYPES[q.type].range && q !== f.q && dist(q.c, w.at) < 560).length >= 2) { at = w.alt; this.wrong = true; }
       w.force.forEach(([k, c], i) => this.add(1, k, c, P(at.x + i * 60, at.y - i * 50, at.z + i * 60), TYPES[k].name)); this.emit('wave', { n, wrong: at !== w.at });
     }
-    if (this.light >= 1 && !this.ready) { this.ready = true; this.emit('ready'); }
+    if (this.light >= 1 && !this.ready && (!HERE.exit || this.mined >= HERE.need && dist(f, EXIT) < 170)) { this.ready = true; this.emit('ready'); }
     if (this.ready && !this.ask) { this.over = 'won'; this.emit('won'); for (const s of this.ships) if (s.side) s.hp = 0; this.bury(); }
     else if (f.hp <= 0) { this.over = 'lost'; this.emit('lost'); }
   }

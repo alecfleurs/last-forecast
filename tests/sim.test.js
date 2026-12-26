@@ -1,5 +1,8 @@
+import { fresh, clean, dock, finish, mood, open, ready, FULL } from '../src/campaign.js';
+import { clips, LINES, JOURNEY, PLACES, MISSION, GUIDE, BARKS } from '../src/story.js';
+import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
-import { Battle, BEACON, BUILD, WAVES, STORM, TYPES, dist, inStorm, crossesStorm } from '../src/sim.js';
+import { Battle, BEACON, BUILD, WAVES, STORM, TYPES, SITES, EXIT, setMission, dist, inStorm, crossesStorm } from '../src/sim.js';
 const over = { x: 360, y: 330, z: -250 }, park = { x: BEACON.x - 170, y: BEACON.y, z: BEACON.z + 110 };
 const run = (b, s) => { for (let i = 0; i < s * 30 && !b.over && !b.ready; i++) b.step(); return b; };
 const escort = b => { b.move(4, over); b.move(4, park, true); [0, 1, 2, 3].forEach(i => b.guard(i)); return b; };
@@ -39,4 +42,32 @@ describe('target orders', () => {
   it('defend holds its place while attack leaves it', () => { const go = f => { const [b, e] = set('cutter', 2, { x: 800, y: 0, z: 0 }); e.sentry = true; e.think = 1e9; const c = { ...b.squads[3].c }; f(b, e.id); run(b, 8); return dist(b.squads[3].c, c); }; expect(go((b, id) => b.defend(3, id))).toBeLessThan(30); expect(go((b, id) => b.attack(3, id))).toBeGreaterThan(120); });
   it('guard can protect a squad other than Evermore', () => { const [b] = set('needle', 1, { x: 9000, y: 0, z: 0 }); b.move(1, { x: -700, y: 100, z: 300 }); b.guard(2, 1); run(b, 25); expect(dist(b.squads[2].c, b.squads[1].c)).toBeLessThan(260); });
   it('orders end when the target is gone', () => { const [b, e] = set('needle', 1, { x: 500, y: 0, z: 0 }); b.intercept(0, e.id); b.defend(3, e.id); for (const s of e.ships) s.hp = 0; run(b, .2); expect(b.squads[0].order.type).toBe('hold'); expect(b.squads[3].order.first).toBe(null); });
+});
+
+describe('shields', () => {
+  const hit = (type, by) => { const b = new Battle(), s = b.ships.find(s => s.type === type); b.hurt(s, 50, { T: TYPES[by] }); return [b, s]; };
+  it('stop gunfire completely while they last', () => { const [, s] = hit('ward', 'needle'); expect(s.hp).toBe(TYPES.ward.hp); expect(s.sh).toBe(TYPES.ward.sh - 50); });
+  it('let half of a beam through', () => { const [, s] = hit('lance', 'cutter'); expect(s.hp).toBe(TYPES.lance.hp - 25); });
+  it('interceptors have none, and shields recover after five quiet seconds', () => { const [, d] = hit('dart', 'needle'); expect(d.hp).toBe(20); const [b, s] = hit('ever', 'needle'); run(b, 4); const low = s.sh; expect(low).toBeLessThan(TYPES.ever.sh); run(b, 4); expect(s.sh).toBeGreaterThan(low); });
+});
+describe('Cold Harbour', () => {
+  const play = () => { const b = new Battle({ seed: 4, level: 'calm', mission: 'harbour' }); b.ask = true; const via = [[0, 0], [1, 1], [0, 2]]; b.move(0, SITES[0]); b.move(0, SITES[2], true); b.move(1, SITES[1]); [2, 3].forEach(i => b.guard(i)); let at = 0;
+    for (let i = 0; i < 700 * 30 && !b.over && !b.ready; i++) { b.step(); if (b.found && at === 0) { at = 1; [0, 1].forEach(i => b.guard(i)); b.move(4, { x: BEACON.x - 190, y: BEACON.y + 40, z: BEACON.z + 140 }); } if (b.light >= 1 && b.mined >= 200 && at === 1) { at = 2; b.move(4, EXIT); } } return b; };
+  it('can be finished: signals, core, fuel, and back to the gate', () => { const b = play(); expect(b.scanned).toBe(3); expect(b.mined).toBeGreaterThanOrEqual(200); expect(b.ready).toBe(true); });
+  it('goals follow in order', () => { const b = new Battle({ mission: 'harbour' }); expect(b.goal().id).toBe('scan'); b.scanned = 3; expect(b.goal().id).toBe('core'); b.light = 1; expect(b.goal().id).toBe('fuel'); b.mined = 200; expect(b.goal().id).toBe('exit'); });
+  it('the wreck cannot be worked on before the signals are read', () => { const b = new Battle({ mission: 'harbour' }); Object.assign(b.flag, { x: BEACON.x - 200, y: BEACON.y, z: BEACON.z }); run(b, 3); expect(b.light).toBe(0); setMission('halden'); });
+});
+describe('campaign', () => {
+  const battle = () => { const b = new Battle(); b.ore = 400; b.squads[0].ships.length = 1; b.squads[6].seen = true; return b; };
+  it('carries survivors and kept ore over', () => { const c = finish(fresh(), 'halden', battle(), .5); expect(c.fleet.flint).toBe(1); expect(c.ore).toBe(200); expect(c.sent).toBe(200); expect(c.met).toContain('needle'); const b = new Battle({ mission: 'harbour', fleet: c.fleet, ore: c.ore }); expect(b.squads[0].ships.length).toBe(1); expect(b.ore).toBe(200); setMission('halden'); });
+  it('Calder gives back according to what it got', () => { const a = dock(finish(fresh(), 'halden', battle(), 0)), z = dock({ ...finish(fresh(), 'halden', battle(), 1), sent: 600 }); expect(mood(a)).toBe(0); expect(a.fleet.flint).toBe(3); expect(z.fleet.flint).toBe(7); });
+  it('never leaves the player without ships', () => { const r = ready({ ...fresh(), fleet: { flint: 0, tinder: 0, ward: 0, lance: 0, haul: 0 } }); for (const k in r.fleet) expect(r.fleet[k]).toBeGreaterThan(0); });
+  it('survives damaged saves', () => { expect(clean(null)).toEqual(fresh()); const c = clean({ v: 1, at: 'mars', fleet: { flint: 99, ward: 'x' }, ore: -5, met: ['dragon', 'needle'] }); expect(c.at).toBe('calder'); expect(c.fleet.flint).toBe(8); expect(c.fleet.ward).toBe(FULL.ward); expect(c.ore).toBe(0); expect(c.met).toEqual(['needle']); });
+  it('opens places in order', () => { expect(open(fresh(), 'harbour', PLACES.harbour)).toBe(false); expect(open({ ...fresh(), done: { halden: true } }, 'harbour', PLACES.harbour)).toBe(true); expect(open(fresh(), 'far', PLACES.far)).toBe(false); });
+});
+describe('script', () => {
+  it('every spoken line has a recording', () => { const v = JSON.parse(readFileSync('public/audio/voice.json')); for (const k in clips()) expect(v[k], k).toBeTruthy(); });
+  it('journeys and guide use existing lines', () => { for (const j of Object.values(JOURNEY)) for (const [l] of j) expect(LINES[l], l).toBeTruthy(); for (const k in GUIDE) { expect(LINES[GUIDE[k].line]).toBeTruthy(); expect(TYPES[k]).toBeTruthy(); } });
+  it('every goal in the rules has words', () => { for (const id of ['halden', 'harbour']) { const b = new Battle({ mission: id }); for (const g of b.goals()) expect(MISSION[id].goals[g.id], g.id).toBeTruthy(); } setMission('halden'); });
+  it('every pilot can answer every order', () => { for (const w in BARKS) for (const k of ['select', 'move', 'attack', 'intercept', 'guard', 'back', 'defend', 'cancel', 'leg']) expect(BARKS[w][k]?.length, w + k).toBeGreaterThan(0); });
 });
