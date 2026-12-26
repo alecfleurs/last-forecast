@@ -1,0 +1,21 @@
+# The Last Forecast
+
+3D space fleet strategy for Android phones, played in the browser and installable from it.
+
+Your colony is running out of everything. The way out is a gate that no human built, and before it opens it shows you what is coming. Mine, build, protect the ship Evermore, and decide who gets the ore.
+
+Play: https://alecfleurs.github.io/last-forecast/
+
+An original game: its world, races, ships, story, graphics and sound are made for it. All models, textures and sounds come from code.
+
+## Work on it
+- `npm install`, `npm run dev`
+- `npm test` checks the battle rules, `npm run balance` plays scripted battles on every level
+- Push to `main` runs the tests, builds and deploys
+- Release: change `src/version.js` (also names the offline cache) and `package.json`
+
+## Code
+- `src/sim.js` battle rules, no graphics, fixed 30 Hz, seeded
+- `src/models.js` ships and gate, `src/gfx.js` renderer, `src/game.js` input, HUD, story and sound
+
+Idea by Aleksandar Cvetković. Built together by him and Claude (Anthropic).

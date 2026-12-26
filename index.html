@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>The Last Forecast</title>
+<meta name="description" content="3D space fleet strategy for phones: read the forecast, mine, build and open an ancient gate.">
+<meta name="theme-color" content="#05080c">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icon-192.png">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<style>
+:root{color-scheme:dark;--bg:#05080c;--ink:#eef2f4;--dim:#9aa8b2;--on:#9fd8ff;--pane:#0a1016c9;--line:#ffffff24;
+--t:max(10px,env(safe-area-inset-top,0px));--b:max(10px,env(safe-area-inset-bottom,0px));--l:max(10px,env(safe-area-inset-left,0px));--r:max(10px,env(safe-area-inset-right,0px))}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none;overscroll-behavior:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}#hud{pointer-events:none}
+button{font:600 15px Barlow,system-ui,sans-serif;color:var(--ink);background:var(--pane);border:1px solid var(--line);border-radius:4px;min-height:44px;padding:0 14px;touch-action:manipulation;cursor:pointer}
+button:focus-visible{outline:2px solid #fff;outline-offset:2px}button[aria-pressed=true],.main{background:var(--on);border-color:var(--on);color:#05121c}button:disabled{opacity:.35}
+.ui{position:fixed;inset:0;pointer-events:none}.ui button,.ui .hit{pointer-events:auto}[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<canvas id="gl"></canvas><canvas id="hud"></canvas>
+<style>
+#goal{position:absolute;left:var(--l);top:var(--t);width:min(calc(100vw - 212px),300px);font-weight:500;font-size:15px;line-height:1.3;text-shadow:0 1px 4px #000}
+.bar{display:block;height:3px;background:#ffffff26;overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;width:0;background:#ffe6bd}
+#time{position:absolute;right:var(--r);top:var(--t);display:flex;gap:4px}#time button{width:42px;padding:0;display:grid;place-items:center}#time svg{width:18px;height:18px;fill:currentColor}
+#gOre{color:#f2cf7a;display:block;margin-top:4px}#dock{position:absolute;left:var(--l);right:var(--r);bottom:var(--b);display:grid;gap:8px;justify-items:center}
+#radio{margin:0;max-width:440px;text-align:center;font-size:15px;line-height:1.35;text-shadow:0 1px 3px #000,0 0 10px #000}#rW{color:var(--on);font-weight:600;margin-right:6px}
+#coach{margin:0;padding:7px 8px 7px 13px;background:var(--pane);border:1px solid var(--on);border-radius:4px;font-size:15px;display:flex;gap:10px;align-items:center}#coach button{min-height:36px;font-size:14px;flex:none}
+#acts,#make{display:flex;gap:6px}#make button{line-height:1.15;border-color:#f2cf7a88}#make small{display:block;font-weight:500;font-size:13px;color:#f2cf7a}#cards{display:grid;grid-template-columns:repeat(6,minmax(0,1fr)) minmax(0,.7fr);gap:5px;width:min(100%,520px)}
+.card{padding:6px 2px;min-height:54px;display:grid;justify-items:center;align-content:center;gap:3px;font:500 14px/1 'Barlow Condensed',Barlow,sans-serif;white-space:nowrap;overflow:hidden}.card svg{width:18px;height:18px;fill:currentColor}.card .bar{width:74%;margin:1px 0 0}.card .bar i{background:var(--on)}.card[aria-pressed=true] .bar{background:#05121c33}.card[aria-pressed=true] .bar i{background:#05121c}.card.gone{opacity:.25}
+#rail{position:absolute;right:var(--r);top:50%;translate:0 -56%;width:62px;height:min(42vh,290px);border:1px solid var(--on);border-radius:4px;background:repeating-linear-gradient(#9fd8ff3d 0 1px,#0000 1px 14px),var(--pane);display:grid;place-items:center;touch-action:none;overflow:hidden}
+#rail>span{font-size:13px;text-align:center;line-height:1.15;pointer-events:none;background:#0a1016;padding:6px 2px;width:100%}#rail b{display:block;font:500 26px/1 "Barlow Condensed",sans-serif}#rail i{font-style:normal}
+@media(max-height:480px){#dock{grid-template-columns:minmax(0,1fr) auto;align-items:end;justify-items:start;gap:6px 10px}#radio,#coach{grid-column:1/-1;justify-self:center}#cards{grid-column:1;max-width:470px}#acts{grid-column:2;justify-self:end}#make{grid-column:1/-1;justify-self:end}#dock{grid-auto-flow:dense}.card{min-height:46px;padding:4px 2px}}
+</style>
+<div class="ui" id="play" hidden>
+ <div id="goal"><span id="gText"></span><span class="bar"><i id="gBar"></i></span><span id="gOre"></span></div>
+ <div id="time"><button class="full" id="bFull" aria-label="Full screen" aria-pressed="false"><svg viewBox="0 0 18 18"><path d="M2 2h5v2H4v3H2zM11 2h5v5h-2V4h-3zM2 11h2v3h3v2H2zM14 11h2v5h-5v-2h3z"/></svg></button><button id="bMap" aria-label="Map" aria-pressed="false"><svg viewBox="0 0 18 18"><path d="M1 4l5-2 6 2 5-2v12l-5 2-6-2-5 2zM6 4v8l6 2V6z" fill-rule="evenodd"/></svg></button><button id="bSpeed" aria-label="Game speed">1×</button><button id="bPause" aria-label="Pause"><svg viewBox="0 0 18 18"><path d="M4 3h4v12H4zM10 3h4v12h-4z"/></svg></button></div>
+ <div id="rail" class="hit" hidden role="slider" tabindex="0" aria-label="Height" aria-valuenow="0"><span><b id="rNum">0</b><i id="rTxt">height</i></span></div>
+ <div id="dock"><p id="radio" aria-live="polite" hidden><span id="rW"></span><span id="rT"></span></p><p id="coach" hidden><span id="coachT"></span><button id="skip">Skip</button></p>
+  <div id="make" hidden><button data-b="dart">Interceptor<small></small></button><button data-b="ward">Warden<small></small></button><button data-b="lance">Lance<small></small></button></div>
+  <div id="acts" hidden><button id="bLeg" aria-pressed="false">Add leg</button><button id="bGuard">Guard</button><button id="bStop">Stop</button><button id="bLook">Follow</button></div><div id="cards"></div></div>
+</div>
+<style>
+.sheet{display:grid;align-content:end;padding:var(--t) max(6vw,var(--l)) calc(var(--b) + 22px);background:linear-gradient(#05080c00 34%,#05080ce8 78%);overflow:auto}.sheet.ui{pointer-events:auto;touch-action:pan-y}.sheet>div{max-width:540px}
+.sheet h1{font:300 clamp(54px,16.5vw,96px)/.9 "Barlow Condensed",sans-serif;margin:0 0 12px}.sheet p{margin:0 0 16px;max-width:54ch;font-size:17px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}.row .main{font-size:17px;min-height:52px;padding:0 34px}#choice button{text-align:left;padding:12px 16px;font-size:18px;width:100%}#choice small{display:block;font:400 15px/1.35 Barlow,sans-serif;margin-top:3px;color:var(--dim)}
+#stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 16px;margin:0 0 18px}#stats div{font-size:14px;line-height:1.3;color:var(--dim)}#stats b{display:block;color:var(--ink);font:500 32px/1 "Barlow Condensed",sans-serif}
+@media(max-height:480px){.sheet h1{font-size:46px!important}.sheet p{margin-bottom:9px;font-size:15px}.row{margin-bottom:8px}.sheet>div{max-width:640px}}
+</style>
+<div class="ui sheet" id="start"><div><h1>The Last Forecast</h1><p>Your colony on Calder is running out of everything. Eleven days away stands a gate nobody built for us. Before it opens, it shows you what is coming.</p>
+ <div class="row" id="lv" role="group" aria-label="Difficulty"><button data-l="calm">Calm</button><button data-l="normal">Normal</button><button data-l="hard">Hard</button></div><div class="row"><button class="main" id="bStart" disabled>Loading</button><button class="full" aria-label="Full screen" aria-pressed="false">Full screen</button></div><p id="appVersion" style="font-size:13px;color:var(--dim);margin:0"></p></div></div>
+<div class="ui sheet" id="brief" hidden><div><h1 style="font-size:clamp(38px,11vw,60px)">What it shows</h1>
+ <ol id="fc"><li><b>Behind and below</b>Six Motes, soon after you arrive.</li><li><b>Under the Forecaster</b>Two Cleavers and four Shears, once it starts to wake.</li><li><b>Directly above</b>One Unmaker with nine escorts, when it is half awake.</li></ol>
+ <p>You have time for one preparation.</p><div class="row" id="prep" role="group" aria-label="Preparation"><button data-p="ward">2 more Wardens<small>Good against Shears and Motes</small></button><button data-p="lance">1 more Lance<small>Good against Cleavers</small></button><button data-p="ore">110 extra ore<small>Decide later what to build</small></button></div>
+ <div class="row"><button class="main" id="bGo">Launch</button></div></div></div>
+<style>#fc{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:9px}#fc li{padding-left:16px;position:relative;line-height:1.35}#fc li::before{content:"";position:absolute;left:0;top:7px;width:8px;height:8px;background:#f2cf7a;rotate:45deg}#fc b{display:block;color:#f2cf7a;font-weight:600}#prep button{flex:1 1 150px;text-align:left;padding:9px 13px}#prep small{display:block;font-weight:400;font-size:13px;line-height:1.3;opacity:.8}#note{position:fixed;left:50%;top:84px;transform:translateX(-50%);width:max-content;max-width:88vw;padding:10px 16px;background:#0a1016;border:1px solid var(--on);border-radius:4px;text-align:center;z-index:5}
+@media(max-height:480px){#fc{grid-template-columns:repeat(3,minmax(0,1fr));font-size:14px;margin-bottom:8px}#stats{grid-template-columns:repeat(6,minmax(0,1fr))}}#brief{background:linear-gradient(#05080c55,#05080cf2 45%)}body:has(#rail:not([hidden])) #radio{max-width:calc(100vw - 170px);justify-self:start;text-align:left}body:has(#coach:not([hidden])) #radio{display:none}#bLeg:disabled{display:none}</style>
+<div class="ui sheet" id="choice" hidden><div><h1 style="font-size:clamp(40px,11vw,64px)">It is opening</h1><p id="cOre"></p><div class="row"><button id="cHome">Send it all home<small>Calder is safe. You go through with an empty hold.</small></button><button id="cHalf">Split it<small>Half for Calder, half for the fleet.</small></button><button id="cFleet">Keep it for the fleet<small>You go through strong. Calder waits.</small></button></div></div></div>
+<div class="ui sheet" id="end" hidden><div><h1 id="eT" style="font-size:clamp(40px,11vw,68px)"></h1><p id="eP"></p><div id="stats"></div><div class="row"><button class="main" id="bAgain">Play again</button><button id="bCopy">Copy test report</button></div></div></div>
+<p id="note" role="status" hidden></p>
+<script type="module" src="/src/main.js"></script>
+</body></html>
